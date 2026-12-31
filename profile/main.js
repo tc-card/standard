@@ -588,6 +588,7 @@ async function showShareOptions(link) {
   const shareHtml = `
     <div class="share-options">
       <h3>Share this profile</h3>
+      <label class="share-format">Image format<select id="shareImageFormat"><option value="square">Square · 1:1</option><option value="wide">Wide · 16:9</option></select></label>
       <p class="share-preview-status" id="sharePreviewStatus">Preparing your share image…</p>
       <div class="share-image-preview"><img id="sharePreviewImage" alt="Profile share image preview"></div>
       <div class="share-action-buttons">
@@ -611,13 +612,21 @@ async function showShareOptions(link) {
     const download = body.querySelector('#downloadShareImageBtn');
     const shareLink = body.querySelector('#shareLinkOnlyBtn');
     const copyLink = body.querySelector('#copyShareLinkBtn');
-    createProfileShareImage(activeProfileForShare, link).then(blob => {
-      imageBlob = blob;
-      preview.src = URL.createObjectURL(blob);
-      status.textContent = 'Image ready to share';
-      imageShare.disabled = false;
-      download.disabled = false;
-    }).catch(() => { status.textContent = 'Image preview unavailable. You can still share the link.'; });
+    const format = body.querySelector('#shareImageFormat');
+    const renderImage = async () => {
+      status.textContent = 'Preparing your share image…';
+      imageShare.disabled = download.disabled = true;
+      try {
+        imageBlob = await createProfileShareImage(activeProfileForShare, link, format.value);
+        if (preview.dataset.url) URL.revokeObjectURL(preview.dataset.url);
+        preview.dataset.url = URL.createObjectURL(imageBlob);
+        preview.src = preview.dataset.url;
+        status.textContent = 'Image ready to share';
+        imageShare.disabled = download.disabled = false;
+      } catch { status.textContent = 'Image preview unavailable. You can still share the link.'; }
+    };
+    format.addEventListener('change', renderImage);
+    renderImage();
     imageShare.addEventListener('click', async () => {
       if (!imageBlob) return;
       const file = new File([imageBlob], 'tccards-profile.png', { type: 'image/png' });
@@ -636,9 +645,9 @@ async function showShareOptions(link) {
   }});
 }
 
-async function createProfileShareImage(profile, link) {
+async function createProfileShareImage(profile, link, format = 'square') {
   const canvas = document.createElement('canvas');
-  canvas.width = 1080; canvas.height = 1350;
+  canvas.width = format === 'wide' ? 1600 : 1080; canvas.height = format === 'wide' ? 900 : 1080;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
   const bodyStyle = getComputedStyle(document.body);
@@ -651,18 +660,23 @@ async function createProfileShareImage(profile, link) {
   const theme = document.body.dataset.theme === 'light';
   ctx.fillStyle = theme ? 'rgba(255,255,255,.88)' : 'rgba(15,23,42,.84)';
   ctx.strokeStyle = theme ? 'rgba(15,23,42,.15)' : 'rgba(255,255,255,.2)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(88, 130, 904, 1090, 48); ctx.fill(); ctx.stroke();
+  const card = format === 'wide' ? { x: 80, y: 70, w: 1440, h: 760 } : { x: 70, y: 70, w: 940, h: 940 };
+  ctx.beginPath(); ctx.roundRect(card.x, card.y, card.w, card.h, 48); ctx.fill(); ctx.stroke();
   const image = profile?.profilePic ? await loadShareImage(profile.profilePic) : null;
-  ctx.save(); ctx.beginPath(); ctx.arc(540, 370, 132, 0, Math.PI * 2); ctx.clip();
-  if (image) ctx.drawImage(image, 408, 238, 264, 264);
-  else { ctx.fillStyle = '#64748b'; ctx.fillRect(408, 238, 264, 264); ctx.fillStyle = '#fff'; ctx.font = '700 120px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((profile?.name || 'T').trim().charAt(0).toUpperCase(), 540, 370); }
+  const avatar = format === 'wide' ? { x: 1110, y: 310, s: 250 } : { x: 670, y: 250, s: 230 };
+  ctx.save(); ctx.beginPath(); ctx.arc(avatar.x + avatar.s / 2, avatar.y + avatar.s / 2, avatar.s / 2, 0, Math.PI * 2); ctx.clip();
+  if (image) ctx.drawImage(image, avatar.x, avatar.y, avatar.s, avatar.s);
+  else { ctx.fillStyle = '#64748b'; ctx.fillRect(avatar.x, avatar.y, avatar.s, avatar.s); ctx.fillStyle = '#fff'; ctx.font = '700 110px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((profile?.link || 'profile').trim().charAt(0).toUpperCase(), avatar.x + avatar.s / 2, avatar.y + avatar.s / 2); }
   ctx.restore();
-  ctx.fillStyle = theme ? '#111827' : '#f8fafc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 58px Arial'; ctx.fillText(profile?.name || 'My profile', 540, 590, 800);
-  ctx.font = '28px Arial'; ctx.globalAlpha = .75; ctx.fillText(new URL(link).host, 540, 650); ctx.globalAlpha = 1;
+  const handle = `@${String(profile?.link || new URL(link).pathname.split('/@').pop() || 'profile').replace(/^@/, '')}`;
+  ctx.fillStyle = theme ? '#111827' : '#f8fafc'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = `700 ${format === 'wide' ? 54 : 48}px Arial`; ctx.fillText(handle, format === 'wide' ? 190 : 150, format === 'wide' ? 260 : 220, format === 'wide' ? 800 : 470);
+  ctx.font = '25px Arial'; ctx.globalAlpha = .75; ctx.fillText(new URL(link).host, format === 'wide' ? 190 : 150, format === 'wide' ? 310 : 272); ctx.globalAlpha = 1;
   ctx.fillStyle = theme ? 'rgba(15,23,42,.08)' : 'rgba(255,255,255,.08)';
-  const linkCount = Math.min(8, Array.isArray(profile?.socialLinks) ? profile.socialLinks.length : 0);
-  for (let i = 0; i < linkCount; i++) { const x = 190 + (i % 2) * 360, y = 760 + Math.floor(i / 2) * 88; ctx.beginPath(); ctx.roundRect(x, y, 330, 58, 18); ctx.fill(); }
-  ctx.fillStyle = theme ? '#475569' : '#cbd5e1'; ctx.font = '24px Arial'; ctx.fillText(`${linkCount} profile link${linkCount === 1 ? '' : 's'}`, 540, 1105);
+  const linkCount = Math.min(6, Array.isArray(profile?.socialLinks) ? profile.socialLinks.length : 0);
+  const left = format === 'wide' ? 190 : 150;
+  const rowWidth = format === 'wide' ? 760 : 470;
+  for (let i = 0; i < linkCount; i++) { const y = (format === 'wide' ? 385 : 360) + i * (format === 'wide' ? 58 : 65); ctx.beginPath(); ctx.roundRect(left, y, rowWidth, format === 'wide' ? 40 : 46, 14); ctx.fill(); }
+  ctx.fillStyle = theme ? '#475569' : '#cbd5e1'; ctx.font = '21px Arial'; ctx.fillText(`${linkCount} profile link${linkCount === 1 ? '' : 's'}`, left, format === 'wide' ? 790 : 860);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not encode image')), 'image/png'));
 }
 

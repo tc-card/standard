@@ -195,6 +195,8 @@ body {
 }
 
 .share-preview-status { margin: -10px 0 12px; color: var(--popup-sub, #cbd5e1); font-size: .8rem; }
+.share-format { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; color: var(--popup-sub, #cbd5e1); font-size: .8rem; }
+.share-format select { padding: 7px 10px; border: 1px solid var(--popup-border, rgba(255,255,255,.15)); border-radius: 8px; background: var(--popup-item, rgba(255,255,255,.1)); color: var(--popup-text, #fff); }
 .share-image-preview { width: min(220px, 60vw); margin: 0 auto 14px; overflow: hidden; border: 1px solid var(--popup-border, rgba(255,255,255,.15)); border-radius: 14px; background: var(--popup-item, rgba(255,255,255,.08)); }
 .share-image-preview img { display: block; width: 100%; height: auto; }
 .share-action-buttons { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin: 12px 0; }
