@@ -14,6 +14,7 @@ const CONFIG = {
 const RANDOM_PROFILE_LINKS = ['Ali', 'Keeto', 'Oussemabennour'];
 
 let activeAnalyticsId = '';
+let activeProfileForShare = null;
 const githubContributionCache = new Map();
 const profileAnalyticsCache = new Map();
 
@@ -308,6 +309,7 @@ function handleProfileData(data, isIdView = false) {
       selectedStyle: getField(data, 'Selected Style', 'Style') || '',
       devMode: getField(data, 'DevMode', 'Developer Mode') || '',
     };
+    activeProfileForShare = profileData;
 
     updateMetaTags(profileData, isIdView);
 
@@ -583,17 +585,17 @@ window.showShareOptions = showShareOptions;
 
 async function showShareOptions(link) {
   trackAnalyticsEvent('share_click');
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: 'Check out this profile', text: 'View my digital business card', url: link });
-    } catch (err) {
-      /* User cancelled — don't fall back to the modal */
-    }
-    return;
-  }
   const shareHtml = `
     <div class="share-options">
       <h3>Share this profile</h3>
+      <p class="share-preview-status" id="sharePreviewStatus">Preparing your share image…</p>
+      <div class="share-image-preview"><img id="sharePreviewImage" alt="Profile share image preview"></div>
+      <div class="share-action-buttons">
+        <button type="button" id="shareImageLinkBtn" disabled>Share image + link</button>
+        <button type="button" id="shareLinkOnlyBtn">Share link</button>
+        <button type="button" id="downloadShareImageBtn" disabled>Download image</button>
+        <button type="button" id="copyShareLinkBtn">Copy link</button>
+      </div>
       <div class="share-links">
         <a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}" target="_blank" rel="noopener" class="share-link facebook">Facebook</a>
         <a href="https://twitter.com/intent/tweet?url=${encodeURIComponent(link)}" target="_blank" rel="noopener" class="share-link twitter">Twitter</a>
@@ -601,5 +603,69 @@ async function showShareOptions(link) {
         <a href="https://api.whatsapp.com/send?text=${encodeURIComponent(link)}" target="_blank" rel="noopener" class="share-link whatsapp">WhatsApp</a>
       </div>
     </div>`;
-  showPopup({ content: shareHtml, label: 'Share Profile' });
+  showPopup({ content: shareHtml, label: 'Share Profile', onMount: body => {
+    let imageBlob = null;
+    const preview = body.querySelector('#sharePreviewImage');
+    const status = body.querySelector('#sharePreviewStatus');
+    const imageShare = body.querySelector('#shareImageLinkBtn');
+    const download = body.querySelector('#downloadShareImageBtn');
+    const shareLink = body.querySelector('#shareLinkOnlyBtn');
+    const copyLink = body.querySelector('#copyShareLinkBtn');
+    createProfileShareImage(activeProfileForShare, link).then(blob => {
+      imageBlob = blob;
+      preview.src = URL.createObjectURL(blob);
+      status.textContent = 'Image ready to share';
+      imageShare.disabled = false;
+      download.disabled = false;
+    }).catch(() => { status.textContent = 'Image preview unavailable. You can still share the link.'; });
+    imageShare.addEventListener('click', async () => {
+      if (!imageBlob) return;
+      const file = new File([imageBlob], 'tccards-profile.png', { type: 'image/png' });
+      try {
+        if (navigator.canShare?.({ files: [file] })) await navigator.share({ title: activeProfileForShare?.name || 'My profile', text: 'Check out my profile', url: link, files: [file] });
+        else { const a = document.createElement('a'); a.href = URL.createObjectURL(imageBlob); a.download = 'tccards-profile.png'; a.click(); URL.revokeObjectURL(a.href); }
+      } catch (error) { if (error.name !== 'AbortError') showAlert({ icon: 'error', title: 'Share failed', text: 'Try downloading the image or sharing the link.' }); }
+    });
+    download.addEventListener('click', () => { if (!imageBlob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(imageBlob); a.download = 'tccards-profile.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
+    shareLink.addEventListener('click', async () => {
+      if (!navigator.share) { try { await navigator.clipboard.writeText(link); copyLink.textContent = 'Copied'; } catch { showAlert({ icon: 'error', title: 'Copy failed', text: 'Select and copy the profile link.' }); } return; }
+      try { await navigator.share({ title: activeProfileForShare?.name || 'My profile', text: 'Check out my profile', url: link }); }
+      catch (error) { if (error.name !== 'AbortError') showAlert({ icon: 'error', title: 'Share failed', text: 'Copy the profile link instead.' }); }
+    });
+    copyLink.addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); copyLink.textContent = 'Copied'; } catch { showAlert({ icon: 'error', title: 'Copy failed', text: 'Select and copy the profile link.' }); } });
+  }});
+}
+
+async function createProfileShareImage(profile, link) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080; canvas.height = 1350;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+  const bodyStyle = getComputedStyle(document.body);
+  const bg = bodyStyle.backgroundImage;
+  const bgUrl = bg.match(/url\(["']?(.*?)["']?\)/i)?.[1];
+  ctx.fillStyle = bodyStyle.backgroundColor || '#0b1020'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const bgImage = bgUrl ? await loadShareImage(bgUrl) : null;
+  if (bgImage) { const scale = Math.max(canvas.width / bgImage.width, canvas.height / bgImage.height); const w = bgImage.width * scale, h = bgImage.height * scale; ctx.drawImage(bgImage, (canvas.width-w)/2, (canvas.height-h)/2, w, h); }
+  else { const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height); gradient.addColorStop(0, '#0b1020'); gradient.addColorStop(.5, '#18344a'); gradient.addColorStop(1, '#312044'); ctx.fillStyle = gradient; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  const theme = document.body.dataset.theme === 'light';
+  ctx.fillStyle = theme ? 'rgba(255,255,255,.88)' : 'rgba(15,23,42,.84)';
+  ctx.strokeStyle = theme ? 'rgba(15,23,42,.15)' : 'rgba(255,255,255,.2)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(88, 130, 904, 1090, 48); ctx.fill(); ctx.stroke();
+  const image = profile?.profilePic ? await loadShareImage(profile.profilePic) : null;
+  ctx.save(); ctx.beginPath(); ctx.arc(540, 370, 132, 0, Math.PI * 2); ctx.clip();
+  if (image) ctx.drawImage(image, 408, 238, 264, 264);
+  else { ctx.fillStyle = '#64748b'; ctx.fillRect(408, 238, 264, 264); ctx.fillStyle = '#fff'; ctx.font = '700 120px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((profile?.name || 'T').trim().charAt(0).toUpperCase(), 540, 370); }
+  ctx.restore();
+  ctx.fillStyle = theme ? '#111827' : '#f8fafc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 58px Arial'; ctx.fillText(profile?.name || 'My profile', 540, 590, 800);
+  ctx.font = '28px Arial'; ctx.globalAlpha = .75; ctx.fillText(new URL(link).host, 540, 650); ctx.globalAlpha = 1;
+  ctx.fillStyle = theme ? 'rgba(15,23,42,.08)' : 'rgba(255,255,255,.08)';
+  const linkCount = Math.min(8, Array.isArray(profile?.socialLinks) ? profile.socialLinks.length : 0);
+  for (let i = 0; i < linkCount; i++) { const x = 190 + (i % 2) * 360, y = 760 + Math.floor(i / 2) * 88; ctx.beginPath(); ctx.roundRect(x, y, 330, 58, 18); ctx.fill(); }
+  ctx.fillStyle = theme ? '#475569' : '#cbd5e1'; ctx.font = '24px Arial'; ctx.fillText(`${linkCount} profile link${linkCount === 1 ? '' : 's'}`, 540, 1105);
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not encode image')), 'image/png'));
+}
+
+function loadShareImage(src) {
+  return new Promise(resolve => { const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => resolve(img); img.onerror = () => resolve(null); img.src = src; });
 }

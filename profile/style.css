@@ -6,6 +6,7 @@
   text-align: center;
   max-width: 600px;
   width: 100%;
+  margin-bottom: 24px;
 }
 
 body {
@@ -192,6 +193,14 @@ body {
   padding: 20px;
   text-align: center;
 }
+
+.share-preview-status { margin: -10px 0 12px; color: var(--popup-sub, #cbd5e1); font-size: .8rem; }
+.share-image-preview { width: min(220px, 60vw); margin: 0 auto 14px; overflow: hidden; border: 1px solid var(--popup-border, rgba(255,255,255,.15)); border-radius: 14px; background: var(--popup-item, rgba(255,255,255,.08)); }
+.share-image-preview img { display: block; width: 100%; height: auto; }
+.share-action-buttons { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin: 12px 0; }
+.share-action-buttons button { min-height: 42px; padding: 9px 10px; border: 1px solid var(--popup-border, rgba(255,255,255,.15)); border-radius: 10px; background: var(--popup-item, rgba(255,255,255,.1)); color: var(--popup-text, #fff); font: inherit; font-size: .8rem; cursor: pointer; }
+.share-action-buttons button:hover:not(:disabled) { background: var(--popup-item-hover, rgba(255,255,255,.2)); }
+.share-action-buttons button:disabled { opacity: .5; cursor: wait; }
 
 .share-options h3 {
   margin-bottom: 20px;
@@ -446,6 +455,8 @@ body.popup-open {
 
 /* Mobile: bottom sheet */
 @media (max-width: 640px) {
+  .share-options { padding: 14px 12px; }
+  .share-action-buttons { grid-template-columns: 1fr 1fr; }
   .popup {
     left: 0;
     right: 0;
@@ -453,10 +464,12 @@ body.popup-open {
     border-radius: 24px 24px 0 0;
     max-height: 85dvh;
     padding-bottom: env(safe-area-inset-bottom, 0);
+    opacity: 0;
     transform: translateY(100%);
-    transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: opacity 220ms ease, transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .popup.is-open {
+    opacity: 1;
     transform: translateY(0);
   }
 
@@ -849,6 +862,8 @@ body.popup-open {
     opacity: 1;
     transform: none;
   }
+  .popup,
+  .popup-backdrop { transition-duration: 0.01ms !important; }
 }
 /* Developer widgets: solid surfaces stay legible over profile backgrounds. */
 .dev-addons-grid {
@@ -1265,9 +1280,14 @@ body[data-theme='light'] .palette-profile .dev-addon-cell.level-3 {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, .55) transparent;
   --dev-cell-size: 9px;
   --dev-cell-gap: 3px;
 }
+.dev-addon-calendar-scroll::-webkit-scrollbar { height: 6px; }
+.dev-addon-calendar-scroll::-webkit-scrollbar-track { background: transparent; }
+.dev-addon-calendar-scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(148, 163, 184, .55); }
+.dev-addon-calendar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, .8); }
 .dev-addon-months {
   position: relative;
   display: block;
