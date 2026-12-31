@@ -82,7 +82,9 @@ export function showPopup({ content, label = 'Dialog', onMount }) {
 
   if (onMount) onMount(dialog.querySelector('.popup-body'), dialog);
 
-  /* Defer is-open by one frame so the CSS transitions actually run. */
+  /* Commit the closed position before opening so the entrance transition is visible. */
+  void backdrop.offsetHeight;
+  void dialog.offsetHeight;
   requestAnimationFrame(() => {
     backdrop.classList.add('is-open');
     dialog.classList.add('is-open');
