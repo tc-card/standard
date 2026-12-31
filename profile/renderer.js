@@ -14,14 +14,14 @@ export const TEMPLATES = [
 ];
 
 export const TEMPLATE_META = [
-  { id: 'classic',   label: 'Classic',   glyph: '▭' },
-  { id: 'hero',      label: 'Hero',      glyph: '◠' },
-  { id: 'split',     label: 'Split',     glyph: '◫' },
-  { id: 'minimal',   label: 'Minimal',   glyph: '···' },
-  { id: 'editorial', label: 'Editorial', glyph: 'Aa' },
-  { id: 'bento',     label: 'Bento',     glyph: '⊞' },
-  { id: 'poster',    label: 'Poster',    glyph: 'P' },
-  { id: 'compact',   label: 'Compact',   glyph: '▤' },
+  { id: 'classic',   label: 'Classic',   glyph: 'fa-solid fa-id-card' },
+  { id: 'hero',      label: 'Hero',      glyph: 'fa-solid fa-panorama' },
+  { id: 'split',     label: 'Split',     glyph: 'fa-solid fa-table-columns' },
+  { id: 'minimal',   label: 'Minimal',   glyph: 'fa-solid fa-align-center' },
+  { id: 'editorial', label: 'Editorial', glyph: 'fa-solid fa-newspaper' },
+  { id: 'bento',     label: 'Bento',     glyph: 'fa-solid fa-border-all' },
+  { id: 'poster',    label: 'Poster',    glyph: 'fa-solid fa-rectangle-ad' },
+  { id: 'compact',   label: 'Compact',   glyph: 'fa-solid fa-grip-lines' },
 ];
 
 const DEFAULT_PIC = 'https://www.tccards.tn/Assets/default.png';
@@ -84,13 +84,126 @@ export function renderCardHtml(profile, options = {}) {
     ...profile,
     profilePic: profile?.profilePic || DEFAULT_PIC,
   };
-  return RENDERERS[id](safeProfile, {
+  const cardHtml = RENDERERS[id](safeProfile, {
     theme,
     accent: HEX.test(accent) ? accent : '',
     interactive,
     cardBlur: clampInt(cardBlur, 0, 40),
     cardOpacity: clampInt(cardOpacity, 10, 100),
   });
+  const widgets = developerWidgetsHtml(safeProfile, theme, interactive, HEX.test(accent) ? accent : '');
+  const closingTag = cardHtml.lastIndexOf('</div>');
+  const footerMarker = cardHtml.indexOf('data-profile-footer');
+  let devSettings = safeProfile?.devMode ?? safeProfile?.DevMode ?? {};
+  try { if (typeof devSettings === 'string') devSettings = JSON.parse(devSettings || '{}'); } catch { devSettings = {}; }
+  const placement = Number(devSettings.widgetPlacement) || 3;
+  const linksMarker = cardHtml.indexOf('data-profile-links');
+  const linksStart = linksMarker >= 0 ? cardHtml.lastIndexOf('<div', linksMarker) : -1;
+  let linksEnd = -1;
+  if (linksStart !== -1) {
+    const tags = /<\/?div\b[^>]*>/gi;
+    tags.lastIndex = linksStart;
+    let depth = 0;
+    let match;
+    while ((match = tags.exec(cardHtml))) {
+      depth += match[0].startsWith('</') ? -1 : 1;
+      if (depth === 0) { linksEnd = tags.lastIndex; break; }
+    }
+  }
+  let insertAt = footerMarker !== -1 ? cardHtml.lastIndexOf('<div', footerMarker) : closingTag;
+  if (placement === 1 && linksStart !== -1) insertAt = linksStart;
+  if (placement === 2 && linksEnd !== -1) insertAt = linksEnd;
+  return widgets && insertAt !== -1
+    ? cardHtml.slice(0, insertAt) + widgets + cardHtml.slice(insertAt)
+    : cardHtml;
+}
+
+export function developerWidgetsHtml(profile, theme = 'dark', interactive = true, profileAccent = '') {
+  let settings = profile?.devMode ?? profile?.DevMode ?? {};
+  try { if (typeof settings === 'string') settings = JSON.parse(settings || '{}'); } catch { settings = {}; }
+  if (!settings?.enabled) return '';
+  const c = colorsForTheme(theme, {});
+  const paletteOptions = [
+    { name: 'green', color: '#39d353' },
+    { name: 'profile', color: /^#[\da-f]{6}$/i.test(profileAccent) ? profileAccent : '#3b82f6' },
+    { name: 'violet', color: '#a78bfa' },
+    { name: 'cyan', color: '#22d3ee' },
+  ];
+  const palette = paletteOptions[(Number(settings.colorTemplate) || 1) - 1] || paletteOptions[0];
+  const surfaceNumber = Number(settings.surfaceTemplate) || 1;
+  const surfaceTemplate = surfaceNumber === 2 ? 'surface-glass' : surfaceNumber === 3 ? 'surface-profile' : 'surface-solid';
+  const surfaceBackground = surfaceNumber === 3 ? c.itemBg : surfaceNumber === 2
+    ? (theme === 'light' ? 'rgba(255,255,255,.82)' : 'rgba(15,23,42,.82)')
+    : (theme === 'light' ? '#ffffff' : '#111827');
+  const surfaceBorder = surfaceNumber === 3 ? c.cardBorder : theme === 'light' ? 'rgba(15,23,42,.13)' : 'rgba(148,163,184,.2)';
+  const surface = `--dev-accent:${palette.color};background:${surfaceBackground};border:1px solid ${surfaceBorder};color:${c.text};`;
+  const widgets = [];
+  if (settings.githubEnabled) {
+    const days = Array.isArray(profile.githubContributions) ? profile.githubContributions : [];
+    const byDate = new Map(days.map(day => [day.date, day]));
+    const today = new Date();
+    const end = new Date(today);
+    end.setHours(0, 0, 0, 0);
+    const cutoff = new Date(today);
+    cutoff.setMonth(cutoff.getMonth() - 6);
+    cutoff.setHours(0, 0, 0, 0);
+    const start = new Date(cutoff);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    const cellCount = Math.round((end - start) / 86400000) + 1;
+    const cells = Array.from({ length: cellCount }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const level = Math.max(0, Math.min(4, Number(byDate.get(key)?.level) || 0));
+      const count = Number(byDate.get(key)?.count) || 0;
+      return `<i class="dev-addon-cell level-${level}" title="${key}: ${count} contributions" style="--d:${Math.min(index * 2, 500)}"></i>`;
+    }).join('');
+    const total = days.reduce((sum, day) => new Date(`${day.date}T12:00:00`) >= cutoff ? sum + (Number(day.count) || 0) : sum, 0);
+    const months = Array.from({ length: 6 }, (_, index) => {
+      const date = new Date(today.getFullYear(), today.getMonth() - 5 + index, 1);
+      return `<span>${date.toLocaleString(undefined, { month: 'short' })}</span>`;
+    }).join('');
+    const username = escapeHtml(settings.githubUsername || '');
+    const showUsername = settings.showGithubUsername !== false;
+    const message = days.length ? `${showUsername && username ? '@' + username + ' · ' : ''}Last 6 months` : (interactive ? (username ? 'Loading GitHub contributions…' : 'Add a GitHub username to show activity.') : 'Enter a GitHub username to load the live calendar.');
+    const calendarTemplate = Number(settings.calendarTemplate) === 2 ? 'compact' : 'full';
+    const weekdays = `<div class="dev-addon-weekdays" aria-hidden="true"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>`;
+    const legend = `<div class="dev-addon-foot"><span>Last 6 months</span><span class="dev-addon-legend">Less <i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i><i class="level-4"></i> More</span></div>`;
+    const totalMarkup = settings.showContributionTotal === false ? '' : `<span>${total.toLocaleString()} contributions</span>`;
+    const monthMarkup = settings.showCalendarMonths === false || calendarTemplate === 'compact' ? '' : `<div class="dev-addon-months">${months}</div>`;
+    const weekdayMarkup = settings.showWeekdayLabels === false || calendarTemplate === 'compact' ? '' : weekdays;
+    const legendMarkup = settings.showCalendarLegend === false || calendarTemplate === 'compact' ? '' : legend;
+    widgets.push(`<section class="dev-addon-card" style="${surface}" aria-label="GitHub contribution calendar"><div class="dev-addon-head"><strong><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub activity</strong>${totalMarkup}</div><p class="dev-addon-meta">${message}</p>${monthMarkup}<div class="dev-addon-calendar ${calendarTemplate}">${weekdayMarkup}<div class="dev-addon-grid ${calendarTemplate}" style="--dev-weeks:${Math.ceil(cellCount / 7)}" aria-label="GitHub contribution calendar">${days.length ? cells : ''}</div></div>${legendMarkup}</section>`);
+  }
+  if (settings.analyticsEnabled) {
+    const sample = !interactive;
+    const summary = profile.analyticsSummary;
+    const hasSummary = summary && typeof summary === 'object';
+    const views = sample ? '1,284' : hasSummary ? Number(summary.profileViews || 0).toLocaleString() : '—';
+    const taps = sample ? '96' : hasSummary ? Number(summary.linkTaps || 0).toLocaleString() : '—';
+    const rate = sample ? 7.5 : hasSummary ? Number(summary.tapRate || 0) : null;
+    const rateLabel = rate === null ? '—' : `${rate.toFixed(1)}%`;
+    const metrics = [];
+    if (settings.showViews !== false) metrics.push([views, 'Profile views']);
+    if (settings.showLinkTaps !== false) metrics.push([taps, 'Link taps']);
+    if (settings.showTapRate !== false) metrics.push([rateLabel, 'Tap rate']);
+    const templateNumber = Number(settings.analyticsTemplate) || 1;
+    const analyticsTemplate = templateNumber === 2 ? 'minimal' : templateNumber === 3 ? 'spotlight' : 'summary';
+    const spotlightMetric = metrics[0] || ['—', 'No metrics selected'];
+    const body = !metrics.length
+      ? '<p class="dev-addon-empty">Select an analytics metric in settings.</p>'
+      : analyticsTemplate === 'spotlight'
+        ? `<div class="dev-addon-spotlight"><div><strong>${spotlightMetric[0]}</strong><span>${spotlightMetric[1]}</span></div><div class="dev-addon-spotlight-side">${metrics.slice(1).map(([value, label]) => `<span><strong>${value}</strong> ${label}</span>`).join('')}</div></div>`
+        : `<div class="dev-addon-stats" style="--dev-metric-count:${metrics.length}">${metrics.map(([value, label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}</div>`;
+    const barWidth = rate === null ? 0 : Math.max(0, Math.min(100, rate));
+    const periodDays = sample ? Number(settings.analyticsPeriod) || 30 : Number(summary?.periodDays) || Number(settings.analyticsPeriod) || 30;
+    const periodMarkup = settings.showAnalyticsPeriod === false ? '' : `<span>${sample ? `Example values · ${periodDays} days` : `Last ${periodDays} days`}</span>`;
+    const rateBar = analyticsTemplate === 'summary' && settings.showTapRate !== false ? `<div class="dev-addon-bar" aria-label="Tap rate ${rateLabel}"><i style="width:${barWidth}%"></i></div>` : '';
+    widgets.push(`<section class="dev-addon-card ${analyticsTemplate}" style="${surface}" aria-label="Profile analytics"><div class="dev-addon-head"><strong><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Profile analytics</strong>${periodMarkup}</div>${body}${rateBar}</section>`);
+  }
+  const layout = Number(settings.layoutTemplate) === 2 ? 'layout-split' : 'layout-stacked';
+  if (Number(settings.widgetOrder) === 2) widgets.reverse();
+  return widgets.length ? `<div class="dev-addons-grid ${layout} ${surfaceTemplate} palette-${palette.name}">${widgets.join('')}</div>` : '';
 }
 
 /* ── Internal helpers ─────────────────────────────────────── */
@@ -224,24 +337,24 @@ function socialRows(links, theme, variant = 'stack', interactive = true, tileSty
   const inert = interactive ? '' : 'pointer-events:none;cursor:default;';
 
   if (variant === 'chips') {
-    return `<div class="flex flex-wrap justify-center gap-2">${items
+    return `<div data-profile-links class="flex flex-wrap justify-center gap-2">${items
       .map((it) => `<a ${hrefAttr(it)} class="inline-flex items-center gap-2 px-3 py-2 rounded-full text-sm transition-colors" style="background:${c.itemBg};color:${text};${inert}">${iconFor(it.domain)}<span>${escapeHtml(it.domain)}</span></a>`)
       .join('')}</div>`;
   }
 
   if (variant === 'grid') {
-    return `<div class="col-span-2 grid grid-cols-2 gap-2">${items
+    return `<div data-profile-links class="col-span-2 grid grid-cols-2 gap-2">${items
       .map((it) => `<a ${hrefAttr(it)} class="flex flex-col justify-between gap-2 p-4 rounded-2xl transition-colors" style="min-height:92px;${tileStyle || `background:${c.itemBg};`}color:${text};${inert}">${iconFor(it.domain)}<span class="text-xs font-medium truncate">${escapeHtml(it.domain)}</span></a>`)
       .join('')}</div>`;
   }
 
   if (variant === 'grid-compact') {
-    return `<div class="grid grid-cols-2 gap-1.5">${items
+    return `<div data-profile-links class="grid grid-cols-2 gap-1.5">${items
       .map((it) => `<a ${hrefAttr(it)} class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs truncate transition-colors" style="background:${c.itemBg};color:${text};${inert}">${iconFor(it.domain)}<span class="truncate">${escapeHtml(it.domain)}</span></a>`)
       .join('')}</div>`;
   }
 
-  return `<div class="flex flex-col gap-2">${items
+  return `<div data-profile-links class="flex flex-col gap-2">${items
     .map((it) => `<a ${hrefAttr(it)} class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition-transform" style="background:${c.itemBg};color:${text};${interactive ? 'will-change:transform;' : inert}">${iconFor(it.domain)}<span>${escapeHtml(it.domain)}</span></a>`)
     .join('')}</div>`;
 }
@@ -250,7 +363,7 @@ function shareButton(theme, interactive, posClass = '') {
   const c = colorsForTheme(theme);
   const inert = interactive ? '' : 'pointer-events:none;cursor:default;';
   const onclick = interactive ? 'onclick="showShareOptions(location.href)"' : '';
-  return `<button ${onclick} type="button" aria-label="Share" class="w-9 h-9 rounded-full flex items-center justify-center transition-colors ${posClass}" style="background:${c.iconBg};color:${c.text};${inert}">
+  return `<button ${onclick} type="button" aria-label="Share" class="w-9 h-9 rounded-full flex items-center justify-center transition-colors ${posClass} curosr-pointer" style="background:${c.iconBg};color:${c.text};${inert}">
     <i class="fas fa-share-alt text-sm" aria-hidden="true"></i>
   </button>`;
 }
@@ -268,23 +381,23 @@ function contactButton(profile, theme, accent, interactive, extraClass = '') {
         })
       )})'`
     : '';
-  return `<button ${onclick} type="button" class="w-full py-3 rounded-xl font-medium transition-transform ${extraClass}" style="background:${bg};color:${onColor(bg)};box-shadow:0 8px 24px rgba(0,0,0,0.22);${inert}">Get in Touch</button>`;
+  return `<button ${onclick} type="button" class="w-full py-3 rounded-xl font-medium transition-transform ${extraClass} cursor-pointer" style="background:${bg};color:${onColor(bg)};box-shadow:0 8px 24px rgba(0,0,0,0.22);${inert}; cursor: pointer">Get in Touch</button>`;
 }
 
 function footer(theme, variant = 'default') {
   const c = colorsForTheme(theme);
   const year = new Date().getFullYear();
   if (variant === 'tiny') {
-    return `<div class="mt-3 pt-3 text-center" style="font-size:10px;color:${c.sub};opacity:0.7;">
+    return `<div data-profile-footer class="mt-3 pt-3 text-center" style="font-size:10px;color:${c.sub};opacity:0.7;">
       Powered by Total Connect ${year}
     </div>`;
   }
   if (variant === 'inline') {
-    return `<div class="mt-4 pt-3 pb-4 px-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs" style="color:${c.sub};border-top:1px solid ${c.cardBorder};">
+    return `<div data-profile-footer class="mt-4 pt-3 pb-4 px-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs" style="color:${c.sub};border-top:1px solid ${c.cardBorder};">
       <a href="https://www.tccards.tn" class="hover:underline" style="color:${c.sub};">&copy; Total Connect ${year}</a>
       </div>`;
   }
-  return `<div class="mt-6 pt-4 flex flex-col items-center gap-2 text-xs" style="border-top:1px solid ${c.cardBorder};">
+  return `<div data-profile-footer class="mt-6 pt-4 flex flex-col items-center gap-2 text-xs" style="border-top:1px solid ${c.cardBorder};">
     <a href="https://www.tccards.tn" class="py-2 px-4 rounded-lg backdrop-blur-md" style="background:${c.itemBg};color:${c.sub};border:1px solid ${c.cardBorder};">Powered by &copy; Total Connect ${year}</a>
     </div>`;
 }
@@ -389,7 +502,7 @@ const RENDERERS = {
         </div>
         ${socialRows(p.socialLinks, theme, 'stack', interactive)}
         ${hasContact(p) ? `<div class="mt-4">${contactButton(p, theme, accent, interactive)}</div>` : ''}
-        <div class="mt-6 text-center text-xs" style="color:${c.sub};opacity:0.8;text-shadow:${shadow};">
+        <div data-profile-footer class="mt-6 text-center text-xs" style="color:${c.sub};opacity:0.8;text-shadow:${shadow};">
           Powered by Total Connect ${new Date().getFullYear()}
         </div>
       </div>`;
@@ -443,7 +556,7 @@ const RENDERERS = {
         </div>
         ${socialRows(p.socialLinks, theme, 'grid', interactive, tileStyle)}
         ${hasContact(p) ? `<div class="col-span-2">${contactButton(p, theme, accent, interactive, 'rounded-2xl')}</div>` : ''}
-        <div class="col-span-2 text-center text-xs py-2" style="color:${c.sub};opacity:0.7;">
+        <div data-profile-footer class="col-span-2 text-center text-xs py-2" style="color:${c.sub};opacity:0.7;">
           Powered by Total Connect ${new Date().getFullYear()}
         </div>
       </div>`;

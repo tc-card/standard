@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Developer Profile Preview · Mock Data</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+  :root {
+    color-scheme: dark;
+    --text: #f3f6ff;
+    --muted: #9aa8c0;
+    --accent: #3b82f6;
+    --cell: #1b2435;
+    --l1: #0e4429;
+    --l2: #006d32;
+    --l3: #26a641;
+    --l4: #39d353;
+    --line: rgba(255, 255, 255, 0.1);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 24px 14px 40px;
+    display: flex;
+    justify-content: center;
+    font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(ellipse at 50% -20%, #24356b 0%, transparent 55%),
+      #070b16;
+  }
+
+  /* ── Card ───────────────────────────────────────────────── */
+  .profile-card {
+    position: relative;
+    width: 100%;
+    max-width: 760px;
+    padding: 24px 20px 22px;
+    border-radius: 24px;
+    text-align: center;
+    background: linear-gradient(145deg, rgba(17, 24, 39, 0.82), rgba(2, 6, 23, 0.68));
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  }
+
+  .share-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .share-btn:hover { background: rgba(255, 255, 255, 0.16); }
+
+  .dev-panel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; margin: 12px 0; }
+  @media (max-width: 620px) { .dev-panel-grid { grid-template-columns: 1fr; } }
+
+  .avatar {
+    width: 128px;
+    height: 128px;
+    margin-bottom: 16px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #1f2937;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.2);
+  }
+
+  .name-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 58px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    border-radius: 14px;
+    background: #1f2937;
+  }
+
+  .name-bar h1 {
+    max-width: 100%;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 26px;
+    line-height: 1.1;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .tagline {
+    margin: 0 0 18px;
+    font-size: 14px;
+    color: #d1d5db;
+  }
+
+  /* ── Panels ─────────────────────────────────────────────── */
+  .panel {
+    text-align: left;
+    padding: 15px 16px 14px;
+    margin-bottom: 14px;
+    border-radius: 16px;
+    background: rgba(9, 14, 26, 0.58);
+    border: 1px solid var(--line);
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .panel-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #f3f6ff;
+  }
+
+  .panel-title i { font-size: 16px; }
+
+  .panel-meta {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* ── GitHub heatmap ─────────────────────────────────────── */
+  .gh-months {
+    display: flex;
+    justify-content: space-between;
+    padding-left: 30px;
+    margin-bottom: 5px;
+    font-size: 10px;
+    color: #8a97ad;
+  }
+
+  .gh-body {
+    display: flex;
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  .gh-days {
+    flex-shrink: 0;
+    width: 23px;
+    display: grid;
+    grid-template-rows: repeat(7, 1fr);
+    gap: 3px;
+    font-size: 9px;
+    color: #8a97ad;
+    text-align: left;
+  }
+
+  .gh-days span { display: flex; align-items: center; }
+
+  .gh-grid {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(7, auto);
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .gh-cell {
+    display: block;
+    aspect-ratio: 1 / 1;
+    border-radius: 3px;
+    background: var(--cell);
+
+    opacity: 0;
+    transform: scale(0.5);
+    animation: cell-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    animation-delay: calc(var(--d, 0) * 1ms);
+  }
+
+  .gh-cell.l1 { background: var(--l1); }
+  .gh-cell.l2 { background: var(--l2); }
+  .gh-cell.l3 { background: var(--l3); }
+  .gh-cell.l4 { background: var(--l4); }
+
+  @keyframes cell-in {
+    to { opacity: 1; transform: none; }
+  }
+
+  .gh-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    font-size: 10px;
+    color: #8a97ad;
+  }
+
+  .gh-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .gh-legend .gh-cell {
+    width: 9px;
+    height: 9px;
+    aspect-ratio: auto;
+    border-radius: 2px;
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+
+  /* ── Analytics ──────────────────────────────────────────── */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    text-align: center;
+  }
+
+  .stat strong {
+    display: block;
+    font-size: 18px;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .stat span {
+    display: block;
+    margin-top: 2px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .bar {
+    height: 6px;
+    margin-top: 12px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .bar i {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #3b82f6, #40d99b);
+  }
+
+  /* ── Links / CTA / footer ───────────────────────────────── */
+  .links {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .link-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 14px;
+    text-align: left;
+    text-decoration: none;
+    transition: background 0.15s ease;
+  }
+
+  .link-row:hover { background: rgba(255, 255, 255, 0.18); }
+
+  .link-row i {
+    width: 20px;
+    text-align: center;
+    font-size: 16px;
+  }
+
+  .link-row span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cta {
+    width: 100%;
+    padding: 13px 16px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: filter 0.15s ease;
+  }
+
+  .cta:hover { filter: brightness(1.08); }
+
+  .card-footer {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .powered {
+    display: inline-block;
+    padding: 8px 14px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    text-decoration: none;
+  }
+
+  .powered:hover { color: #d1d5db; }
+
+  @media (max-width: 420px) {
+    body { padding: 16px 10px 30px; }
+
+    .profile-card { padding: 20px 15px 18px; border-radius: 20px; }
+    .avatar { width: 112px; height: 112px; }
+    .name-bar h1 { font-size: 22px; }
+
+    .panel { padding: 13px 12px; }
+    .gh-months { padding-left: 29px; font-size: 9px; }
+    .gh-days { width: 22px; font-size: 8px; }
+    .gh-body { gap: 6px; }
+
+    .stat strong { font-size: 16px; }
+    .link-row { padding: 11px 12px; font-size: 13px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gh-cell {
+      animation: none;
+      opacity: 1;
+      transform: none;
+    }
+  }
+</style>
+</head>
+<body>
+
+<article class="profile-card">
+  <button class="share-btn" type="button" aria-label="Share profile">
+    <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+  </button>
+
+  <img
+    class="avatar"
+    src="https://i.pravatar.cc/256?img=12"
+    alt="Ali Cheikh"
+    onerror="this.onerror=null;this.src='https://www.tccards.tn/Assets/default.png';"
+  >
+
+  <div class="name-bar"><h1>Ali Cheikh</h1></div>
+  <p class="tagline">Full Stack Web Developer</p>
+
+  <div class="dev-panel-grid">
+  <section class="panel" aria-label="GitHub Activity">
+    <div class="panel-head">
+      <div class="panel-title">
+        <i class="fa-brands fa-github" aria-hidden="true"></i>
+        <span>GitHub Activity</span>
+      </div>
+      <span class="panel-meta" id="ghTotal">Loading live data…</span>
+    </div>
+
+    <div class="gh-months" id="ghMonths" aria-hidden="true"></div>
+
+    <div class="gh-body">
+      <div class="gh-days" aria-hidden="true">
+        <span></span><span>Mon</span><span></span>
+        <span>Wed</span><span></span><span>Fri</span><span></span>
+      </div>
+      <div class="gh-grid" id="ghGrid" role="img"
+           aria-label="Live GitHub contribution heatmap for the last 6 months"></div>
+    </div>
+
+    <div class="gh-foot">
+      <span>Last 6 months</span>
+      <span class="gh-legend" aria-hidden="true">
+        Less
+        <i class="gh-cell"></i>
+        <i class="gh-cell l1"></i>
+        <i class="gh-cell l2"></i>
+        <i class="gh-cell l3"></i>
+        <i class="gh-cell l4"></i>
+        More
+      </span>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Profile Analytics">
+    <div class="panel-head">
+      <div class="panel-title">
+        <i class="fa-solid fa-chart-simple" aria-hidden="true"></i>
+        <span>Profile Analytics</span>
+      </div>
+      <span class="panel-meta" id="previewAnalyticsPeriod">Example values</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><strong id="previewViews">1,284</strong><span>Profile views</span></div>
+      <div class="stat"><strong id="previewTaps">96</strong><span>Link taps</span></div>
+      <div class="stat"><strong id="previewRate">7.5%</strong><span>Tap rate</span></div>
+    </div>
+    <div class="bar"><i style="width:68%"></i></div>
+  </section>
+  </div>
+
+  <nav class="links" aria-label="Social links">
+    <a class="link-row" href="https://ali-cheikh.com" target="_blank" rel="noopener">
+      <i class="fa-solid fa-link" aria-hidden="true"></i><span>ali-cheikh.com</span>
+    </a>
+    <a class="link-row" href="https://github.com" target="_blank" rel="noopener">
+      <i class="fa-brands fa-github" aria-hidden="true"></i><span>github.com</span>
+    </a>
+    <a class="link-row" href="https://linkedin.com" target="_blank" rel="noopener">
+      <i class="fa-brands fa-linkedin-in" aria-hidden="true"></i><span>linkedin.com</span>
+    </a>
+    <a class="link-row" href="https://discord.com" target="_blank" rel="noopener">
+      <i class="fa-brands fa-discord" aria-hidden="true"></i><span>discordapp.com</span>
+    </a>
+    <a class="link-row" href="https://instagram.com" target="_blank" rel="noopener">
+      <i class="fa-brands fa-instagram" aria-hidden="true"></i><span>instagram.com</span>
+    </a>
+  </nav>
+
+  <button class="cta" type="button">Get in Touch</button>
+
+  <footer class="card-footer">
+    <a class="powered" href="https://www.tccards.tn" target="_blank" rel="noopener">
+      Powered by © Total Connect <span id="year"></span>
+    </a>
+  </footer>
+</article>
+
+<script>
+  const githubUsername = new URLSearchParams(location.search).get('github') || 'octocat';
+  const githubCacheKey = `tc-dev-preview-github:${githubUsername.toLowerCase()}`;
+  const githubCacheTtl = 15 * 60 * 1000;
+  const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+  function renderLiveHeatmap(days) {
+    const grid = document.getElementById('ghGrid');
+    const totalNode = document.getElementById('ghTotal');
+    const monthNode = document.getElementById('ghMonths');
+    const today = new Date();
+    const cutoff = new Date(today);
+    cutoff.setMonth(cutoff.getMonth() - 6);
+    cutoff.setHours(0, 0, 0, 0);
+    const start = new Date(cutoff);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    const byDate = new Map(days.map(day => [day.date, day]));
+    const frag = document.createDocumentFragment();
+    let total = 0;
+
+    for (const day of days) {
+      if (new Date(`${day.date}T12:00:00`) >= cutoff) total += Number(day.count) || 0;
+    }
+    for (let date = new Date(start), index = 0; date <= today; date.setDate(date.getDate() + 1), index++) {
+      const key = dayKey(date);
+      const contribution = byDate.get(key);
+      const cell = document.createElement('i');
+      cell.className = `gh-cell l${Math.max(0, Math.min(4, Number(contribution?.level) || 0))}`;
+      cell.title = `${key}: ${Number(contribution?.count) || 0} contributions`;
+      cell.style.setProperty('--d', Math.min(index * 2, 500));
+      frag.appendChild(cell);
+    }
+    grid.replaceChildren(frag);
+    grid.setAttribute('aria-label', `${total.toLocaleString()} GitHub contributions in the last six months for ${githubUsername}`);
+    totalNode.textContent = `${total.toLocaleString()} contributions`;
+    monthNode.replaceChildren(...Array.from({ length: 6 }, (_, index) => {
+      const month = new Date(today.getFullYear(), today.getMonth() - 5 + index, 1);
+      const label = document.createElement('span');
+      label.textContent = month.toLocaleString(undefined, { month: 'short' });
+      return label;
+    }));
+  }
+
+  async function loadGithubActivity() {
+    const totalNode = document.getElementById('ghTotal');
+    if (!/^[a-zA-Z0-9-]{1,39}$/.test(githubUsername)) {
+      totalNode.textContent = 'Enter a valid username';
+      return;
+    }
+    try {
+      let cached;
+      try { cached = JSON.parse(localStorage.getItem(githubCacheKey) || 'null'); } catch {}
+      let days = cached?.savedAt && Date.now() - cached.savedAt < githubCacheTtl ? cached.days : null;
+      if (!Array.isArray(days)) {
+        const response = await fetch(`https://github-contributions-api.jogruber.de/v4/${encodeURIComponent(githubUsername)}?format=nested&y=last`);
+        if (!response.ok) throw new Error('GitHub contributions are unavailable.');
+        const data = await response.json();
+        const nested = data.contributions || {};
+        days = Object.values(nested).flatMap(months => Object.values(months || {}).flatMap(month => Object.values(month || {})));
+        try { localStorage.setItem(githubCacheKey, JSON.stringify({ savedAt: Date.now(), days })); } catch {}
+      }
+      renderLiveHeatmap(days);
+    } catch {
+      totalNode.textContent = 'Live data unavailable';
+    }
+  }
+
+  async function loadProfileAnalytics() {
+    const analyticsId = new URLSearchParams(location.search).get('id');
+    if (!analyticsId) return;
+    const endpoint = 'https://script.google.com/macros/s/AKfycbw4BEBs0sJfrnwOimlfbTdVdd4JnNvG7rdBEz-bb_oBw5IJNigxNkBi8cMYQL63Yf_hkg/exec';
+    try {
+      const response = await fetch(`${endpoint}?action=analytics_summary&analyticsId=${encodeURIComponent(analyticsId)}&periodDays=30`);
+      if (!response.ok) throw new Error('Analytics unavailable');
+      const summary = await response.json();
+      if (summary.status !== 'success') throw new Error('Analytics unavailable');
+      document.getElementById('previewViews').textContent = Number(summary.profileViews || 0).toLocaleString();
+      document.getElementById('previewTaps').textContent = Number(summary.linkTaps || 0).toLocaleString();
+      document.getElementById('previewRate').textContent = `${Number(summary.tapRate || 0).toFixed(1)}%`;
+      document.getElementById('previewAnalyticsPeriod').textContent = `Last ${Number(summary.periodDays) || 30} days`;
+      document.querySelector('.bar i').style.width = `${Math.max(0, Math.min(100, Number(summary.tapRate) || 0))}%`;
+    } catch {
+      document.getElementById('previewAnalyticsPeriod').textContent = 'Analytics unavailable';
+    }
+  }
+
+  document.getElementById('year').textContent = new Date().getFullYear();
+  loadGithubActivity();
+  loadProfileAnalytics();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { renderCardHtml, parseStyleParams, backgroundLayerHtml, colorsForTheme, onColor } from './renderer.js';
+import { renderCardHtml, developerWidgetsHtml, parseStyleParams, backgroundLayerHtml, colorsForTheme, onColor } from './renderer.js';
 import { setPopupTheme, showPopup, showAlert, showToast } from './popup.js';
 
 const CONFIG = {
@@ -14,6 +14,51 @@ const CONFIG = {
 const RANDOM_PROFILE_LINKS = ['Ali', 'Keeto', 'Oussemabennour'];
 
 let activeAnalyticsId = '';
+const githubContributionCache = new Map();
+const profileAnalyticsCache = new Map();
+
+async function getGithubContributions(username) {
+  const key = String(username || '').trim().replace(/^@/, '').toLowerCase();
+  if (!/^[a-z0-9-]{1,39}$/.test(key)) throw new Error('Enter a valid GitHub username.');
+  const cached = githubContributionCache.get(key);
+  if (cached && Date.now() - cached.savedAt < 15 * 60 * 1000) return cached.days;
+  const storageKey = `tcGithubContributions:${key}`;
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    if (stored?.savedAt && Date.now() - stored.savedAt < 15 * 60 * 1000 && Array.isArray(stored.days)) {
+      githubContributionCache.set(key, stored);
+      return stored.days;
+    }
+  } catch (_) {}
+  const response = await fetch(`https://github-contributions-api.jogruber.de/v4/${encodeURIComponent(key)}?format=nested&y=last`);
+  if (!response.ok) throw new Error('GitHub contributions are temporarily unavailable.');
+  const result = await response.json();
+  if (result.error) throw new Error('GitHub contributions are temporarily unavailable.');
+  const years = result.contributions || {};
+  const days = Object.values(years).flatMap(months =>
+    Object.values(months || {}).flatMap(month => Object.values(month || {}))
+  );
+  const resultCache = { savedAt: Date.now(), days };
+  githubContributionCache.set(key, resultCache);
+  try { localStorage.setItem(storageKey, JSON.stringify(resultCache)); } catch (_) {}
+  return days;
+}
+
+async function getProfileAnalyticsSummary(analyticsId, periodDays = 30) {
+  const key = String(analyticsId || '').trim();
+  if (!key) throw new Error('Analytics ID is missing.');
+  const period = [7, 30, 90].includes(Number(periodDays)) ? Number(periodDays) : 30;
+  const cacheKey = `${key}:${period}`;
+  const cached = profileAnalyticsCache.get(cacheKey);
+  if (cached && Date.now() - cached.savedAt < 10 * 1000) return cached.summary;
+  const url = `${CONFIG.analyticsEndpoint}?action=analytics_summary&analyticsId=${encodeURIComponent(key)}&periodDays=${period}`;
+  const response = await fetchWithTimeout(url, { timeout: 8000 });
+  if (!response.ok) throw new Error('Profile analytics are temporarily unavailable.');
+  const result = await response.json();
+  if (result.status !== 'success') throw new Error(result.message || 'Profile analytics are unavailable.');
+  profileAnalyticsCache.set(cacheKey, { savedAt: Date.now(), summary: result });
+  return result;
+}
 
 /* Fire-and-forget analytics. sendBeacon keeps events alive across page navigations. */
 function trackAnalyticsEvent(eventType, details = {}) {
@@ -258,6 +303,7 @@ function handleProfileData(data, isIdView = false) {
       phone:         getField(data, 'Phone') || '',
       address:       getField(data, 'Address') || '',
       selectedStyle: getField(data, 'Selected Style', 'Style') || '',
+      devMode: getField(data, 'DevMode', 'Developer Mode') || '',
     };
 
     updateMetaTags(profileData, isIdView);
@@ -308,6 +354,24 @@ function handleProfileData(data, isIdView = false) {
     });
 
     activeAnalyticsId = profileData.analyticsId;
+    const refreshDeveloperWidgets = () => {
+      const wrapper = document.createElement('div');
+      wrapper.innerHTML = developerWidgetsHtml(profileData, theme, true, accentResolved);
+      const currentWidgets = container.querySelector('.dev-addons-grid');
+      if (currentWidgets && wrapper.firstElementChild) currentWidgets.replaceWith(wrapper.firstElementChild);
+    };
+    let devSettings = {};
+    try { devSettings = typeof profileData.devMode === 'string' ? JSON.parse(profileData.devMode || '{}') : profileData.devMode || {}; } catch {}
+    if (devSettings?.enabled && devSettings.githubEnabled && devSettings.githubUsername) {
+      getGithubContributions(devSettings.githubUsername).then(days => {
+        if (activeAnalyticsId !== profileData.analyticsId) return;
+        profileData.githubContributions = days;
+        refreshDeveloperWidgets();
+      }).catch(error => {
+        const message = container.querySelector('.dev-addon-card[aria-label="GitHub contribution calendar"] .dev-addon-meta');
+        if (message) message.textContent = error.message || 'GitHub contributions are unavailable right now.';
+      });
+    }
     if (!container.dataset.analyticsBound) {
       container.dataset.analyticsBound = '1';
       container.addEventListener('click', event => {
@@ -327,6 +391,21 @@ function handleProfileData(data, isIdView = false) {
       });
     }
     trackAnalyticsEvent('view');
+    if (devSettings?.enabled && devSettings.analyticsEnabled) {
+      const periodDays = devSettings.analyticsPeriod;
+      profileAnalyticsCache.delete(`${profileData.analyticsId}:${[7, 30, 90].includes(Number(periodDays)) ? Number(periodDays) : 30}`);
+      setTimeout(() => {
+        getProfileAnalyticsSummary(profileData.analyticsId, periodDays).then(summary => {
+          if (activeAnalyticsId !== profileData.analyticsId) return;
+          profileData.analyticsSummary = summary;
+          refreshDeveloperWidgets();
+        }).catch(error => {
+          const card = container.querySelector('.dev-addon-card[aria-label="Profile analytics"]');
+          const status = card?.querySelector('.dev-addon-head span');
+          if (status) status.textContent = error.message || 'Analytics unavailable';
+        });
+      }, 300);
+    }
   } catch (error) {
     console.error('Profile rendering error:', error);
     showError('Error displaying profile');
