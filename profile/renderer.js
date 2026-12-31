@@ -91,12 +91,10 @@ export function renderCardHtml(profile, options = {}) {
     cardBlur: clampInt(cardBlur, 0, 40),
     cardOpacity: clampInt(cardOpacity, 10, 100),
   });
-  const widgets = developerWidgetsHtml(safeProfile, theme, interactive, HEX.test(accent) ? accent : '');
   const closingTag = cardHtml.lastIndexOf('</div>');
   const footerMarker = cardHtml.indexOf('data-profile-footer');
   let devSettings = safeProfile?.devMode ?? safeProfile?.DevMode ?? {};
   try { if (typeof devSettings === 'string') devSettings = JSON.parse(devSettings || '{}'); } catch { devSettings = {}; }
-  const placement = Number(devSettings.widgetPlacement) || 3;
   const linksMarker = cardHtml.indexOf('data-profile-links');
   const linksStart = linksMarker >= 0 ? cardHtml.lastIndexOf('<div', linksMarker) : -1;
   let linksEnd = -1;
@@ -110,22 +108,51 @@ export function renderCardHtml(profile, options = {}) {
       if (depth === 0) { linksEnd = tags.lastIndex; break; }
     }
   }
-  let insertAt = footerMarker !== -1 ? cardHtml.lastIndexOf('<div', footerMarker) : closingTag;
-  if (placement === 1 && linksStart !== -1) insertAt = linksStart;
-  if (placement === 2 && linksEnd !== -1) insertAt = linksEnd;
-  return widgets && insertAt !== -1
-    ? cardHtml.slice(0, insertAt) + widgets + cardHtml.slice(insertAt)
-    : cardHtml;
+  const profileAccent = HEX.test(accent) ? accent : '';
+  const endOfCard = footerMarker !== -1 ? cardHtml.lastIndexOf('<div', footerMarker) : closingTag;
+  const normalizePlacement = value => Number(value) === 1 ? 1 : 2;
+  const positionFor = value => value === 1 && linksStart !== -1 ? linksStart : linksEnd !== -1 ? linksEnd : endOfCard;
+  const legacyAnalyticsFirst = Number(devSettings.widgetOrder) === 2;
+  const items = [
+    {
+      kind: 'github',
+      order: Number(devSettings.githubOrder) || (legacyAnalyticsFirst ? 2 : 1),
+      sequence: 1,
+      position: normalizePlacement(devSettings.githubPlacement ?? devSettings.widgetPlacement),
+    },
+    {
+      kind: 'analytics',
+      order: Number(devSettings.analyticsOrder) || (legacyAnalyticsFirst ? 1 : 2),
+      sequence: 2,
+      position: normalizePlacement(devSettings.analyticsPlacement ?? devSettings.widgetPlacement),
+    },
+  ].map(item => ({
+    ...item,
+    html: developerWidgetsHtml(safeProfile, theme, interactive, profileAccent, item.kind),
+  })).filter(item => item.html);
+  // Insert later positions and order values first so final markup reads in the
+  // same order selected by the user.
+  items.sort((a, b) =>
+    positionFor(b.position) - positionFor(a.position)
+    || b.order - a.order
+    || b.sequence - a.sequence
+  );
+  let result = cardHtml;
+  for (const item of items) {
+    const at = positionFor(item.position);
+    if (at !== -1) result = result.slice(0, at) + item.html + result.slice(at);
+  }
+  return result;
 }
 
-export function developerWidgetsHtml(profile, theme = 'dark', interactive = true, profileAccent = '') {
+export function developerWidgetsHtml(profile, theme = 'dark', interactive = true, profileAccent = '', onlyWidget = '') {
   let settings = profile?.devMode ?? profile?.DevMode ?? {};
   try { if (typeof settings === 'string') settings = JSON.parse(settings || '{}'); } catch { settings = {}; }
   if (!settings?.enabled) return '';
   const c = colorsForTheme(theme, {});
   const paletteOptions = [
     { name: 'green', color: '#39d353' },
-    { name: 'profile', color: /^#[\da-f]{6}$/i.test(profileAccent) ? profileAccent : '#3b82f6' },
+    { name: 'profile', color: HEX.test(profileAccent) ? profileAccent : '#3b82f6' },
     { name: 'violet', color: '#a78bfa' },
     { name: 'cyan', color: '#22d3ee' },
   ];
@@ -138,44 +165,67 @@ export function developerWidgetsHtml(profile, theme = 'dark', interactive = true
   const surfaceBorder = surfaceNumber === 3 ? c.cardBorder : theme === 'light' ? 'rgba(15,23,42,.13)' : 'rgba(148,163,184,.2)';
   const surface = `--dev-accent:${palette.color};background:${surfaceBackground};border:1px solid ${surfaceBorder};color:${c.text};`;
   const widgets = [];
-  if (settings.githubEnabled) {
+  if (settings.githubEnabled && (!onlyWidget || onlyWidget === 'github')) {
     const days = Array.isArray(profile.githubContributions) ? profile.githubContributions : [];
     const byDate = new Map(days.map(day => [day.date, day]));
     const today = new Date();
-    const end = new Date(today);
-    end.setHours(0, 0, 0, 0);
-    const cutoff = new Date(today);
-    cutoff.setMonth(cutoff.getMonth() - 6);
-    cutoff.setHours(0, 0, 0, 0);
+    const monthsShown = Number(settings.calendarTemplate) === 2 ? 6 : 12;
+    const cutoff = new Date(today.getFullYear(), today.getMonth() - monthsShown + 1, 1);
+    const calendarEnd = new Date(today);
+    calendarEnd.setDate(calendarEnd.getDate() + (6 - ((calendarEnd.getDay() + 6) % 7)));
     const start = new Date(cutoff);
     start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-    const cellCount = Math.round((end - start) / 86400000) + 1;
+    const cellCount = Math.round((calendarEnd - start) / 86400000) + 1;
+    const weekCount = Math.ceil(cellCount / 7);
+    const compactCalendar = Number(settings.calendarTemplate) === 2;
+    const showWeekdayLabels = !compactCalendar && settings.showWeekdayLabels !== false;
+    const showCalendarLegend = !compactCalendar && settings.showCalendarLegend !== false;
+    const cellSize = compactCalendar ? 7 : 8;
+    const cellGap = 3;
+    const calendarWidth = weekCount * (cellSize + cellGap) - cellGap;
     const cells = Array.from({ length: cellCount }, (_, index) => {
       const date = new Date(start);
       date.setDate(start.getDate() + index);
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       const level = Math.max(0, Math.min(4, Number(byDate.get(key)?.level) || 0));
       const count = Number(byDate.get(key)?.count) || 0;
-      return `<i class="dev-addon-cell level-${level}" title="${key}: ${count} contributions" style="--d:${Math.min(index * 2, 500)}"></i>`;
+      const fitCellStyle = compactCalendar ? 'width:100%;height:100%;max-width:none;max-height:none;aspect-ratio:1;' : '';
+      return `<i class="dev-addon-cell level-${level}" title="${key}: ${count} contributions" style="--d:${Math.min(index * 2, 500)};${fitCellStyle}"></i>`;
     }).join('');
-    const total = days.reduce((sum, day) => new Date(`${day.date}T12:00:00`) >= cutoff ? sum + (Number(day.count) || 0) : sum, 0);
-    const months = Array.from({ length: 6 }, (_, index) => {
-      const date = new Date(today.getFullYear(), today.getMonth() - 5 + index, 1);
-      return `<span>${date.toLocaleString(undefined, { month: 'short' })}</span>`;
+    const total = days.reduce((sum, day) => {
+      const date = new Date(`${day.date}T12:00:00`);
+      return date >= cutoff && date <= today ? sum + (Number(day.count) || 0) : sum;
+    }, 0);
+    const months = Array.from({ length: monthsShown }, (_, index) => {
+      const date = new Date(today.getFullYear(), today.getMonth() - monthsShown + 1 + index, 1);
+      const weekStart = Math.floor((date - start) / (7 * 86400000));
+      const weekOffset = compactCalendar
+        ? `${(weekStart / weekCount) * 100}%`
+        : `${weekStart * (cellSize + cellGap)}px`;
+      return `<span style="--dev-week-offset:${weekOffset};position:absolute;left:${weekOffset};white-space:nowrap">${date.toLocaleString(undefined, { month: 'short' })}</span>`;
     }).join('');
     const username = escapeHtml(settings.githubUsername || '');
     const showUsername = settings.showGithubUsername !== false;
-    const message = days.length ? `${showUsername && username ? '@' + username + ' · ' : ''}Last 6 months` : (interactive ? (username ? 'Loading GitHub contributions…' : 'Add a GitHub username to show activity.') : 'Enter a GitHub username to load the live calendar.');
-    const calendarTemplate = Number(settings.calendarTemplate) === 2 ? 'compact' : 'full';
-    const weekdays = `<div class="dev-addon-weekdays" aria-hidden="true"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>`;
-    const legend = `<div class="dev-addon-foot"><span>Last 6 months</span><span class="dev-addon-legend">Less <i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i><i class="level-4"></i> More</span></div>`;
+    const message = days.length
+      ? [showUsername && username ? `@${username}` : '', compactCalendar ? '' : `Last ${monthsShown} months`].filter(Boolean).join(' · ')
+      : (interactive ? (username ? 'Loading GitHub contributions…' : 'Add a GitHub username to show activity.') : 'Enter a GitHub username to load the live calendar.');
+    const messageMarkup = message ? `<p class="dev-addon-meta">${message}</p>` : '';
+    const calendarTemplate = compactCalendar ? 'compact' : 'full';
+    const weekdays = `<div class="dev-addon-weekdays" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>`;
+    const legend = `<div class="dev-addon-foot"><span>Last ${monthsShown} months</span><span class="dev-addon-legend">Less <i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i><i class="level-4"></i> More</span></div>`;
     const totalMarkup = settings.showContributionTotal === false ? '' : `<span>${total.toLocaleString()} contributions</span>`;
-    const monthMarkup = settings.showCalendarMonths === false || calendarTemplate === 'compact' ? '' : `<div class="dev-addon-months">${months}</div>`;
-    const weekdayMarkup = settings.showWeekdayLabels === false || calendarTemplate === 'compact' ? '' : weekdays;
-    const legendMarkup = settings.showCalendarLegend === false || calendarTemplate === 'compact' ? '' : legend;
-    widgets.push(`<section class="dev-addon-card" style="${surface}" aria-label="GitHub contribution calendar"><div class="dev-addon-head"><strong><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub activity</strong>${totalMarkup}</div><p class="dev-addon-meta">${message}</p>${monthMarkup}<div class="dev-addon-calendar ${calendarTemplate}">${weekdayMarkup}<div class="dev-addon-grid ${calendarTemplate}" style="--dev-weeks:${Math.ceil(cellCount / 7)}" aria-label="GitHub contribution calendar">${days.length ? cells : ''}</div></div>${legendMarkup}</section>`);
+    const compactMonthStyle = compactCalendar ? 'position:relative;display:block;width:100%;min-width:100%;height:12px;' : '';
+    const monthMarkup = settings.showCalendarMonths === false ? '' : `<div class="dev-addon-months" style="--dev-months:${monthsShown};--dev-weeks:${weekCount};--dev-calendar-width:${calendarWidth}px;--dev-cell-size:${cellSize}px;--dev-cell-gap:${cellGap}px;${compactMonthStyle}">${months}</div>`;
+    const weekdayMarkup = showWeekdayLabels ? weekdays : '';
+    const legendMarkup = showCalendarLegend ? legend : '';
+    const weekdayClass = weekdayMarkup ? '' : 'no-weekdays';
+    const monthClass = monthMarkup ? '' : 'no-months';
+    const compactGridStyle = compactCalendar
+      ? `width:100%;min-width:100%;aspect-ratio:${weekCount}/7;grid-template-columns:repeat(${weekCount},minmax(0,1fr));grid-template-rows:repeat(7,minmax(0,1fr));grid-auto-columns:auto;gap:clamp(1px,.6vw,3px);overflow:visible;`
+      : '';
+    widgets.push(`<section class="dev-addon-card" style="${surface}width:100%;max-width:100%;min-width:0;box-sizing:border-box;" aria-label="GitHub contribution calendar"><div class="dev-addon-head"><strong><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub activity</strong>${totalMarkup}</div>${messageMarkup}<div class="dev-addon-calendar ${calendarTemplate} ${weekdayClass} ${monthClass}" style="width:100%;min-width:0;box-sizing:border-box;">${weekdayMarkup}<div class="dev-addon-calendar-scroll" style="width:100%;min-width:0;box-sizing:border-box;--dev-weeks:${weekCount};--dev-calendar-width:${calendarWidth}px;--dev-cell-size:${cellSize}px;--dev-cell-gap:${cellGap}px">${monthMarkup}<div class="dev-addon-grid ${calendarTemplate}" style="--dev-weeks:${weekCount};${compactGridStyle}" aria-label="GitHub contribution calendar">${days.length ? cells : ''}</div></div></div>${legendMarkup}</section>`);
   }
-  if (settings.analyticsEnabled) {
+  if (settings.analyticsEnabled && (!onlyWidget || onlyWidget === 'analytics')) {
     const sample = !interactive;
     const summary = profile.analyticsSummary;
     const hasSummary = summary && typeof summary === 'object';
@@ -199,11 +249,16 @@ export function developerWidgetsHtml(profile, theme = 'dark', interactive = true
     const periodDays = sample ? Number(settings.analyticsPeriod) || 30 : Number(summary?.periodDays) || Number(settings.analyticsPeriod) || 30;
     const periodMarkup = settings.showAnalyticsPeriod === false ? '' : `<span>${sample ? `Example values · ${periodDays} days` : `Last ${periodDays} days`}</span>`;
     const rateBar = analyticsTemplate === 'summary' && settings.showTapRate !== false ? `<div class="dev-addon-bar" aria-label="Tap rate ${rateLabel}"><i style="width:${barWidth}%"></i></div>` : '';
-    widgets.push(`<section class="dev-addon-card ${analyticsTemplate}" style="${surface}" aria-label="Profile analytics"><div class="dev-addon-head"><strong><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Profile analytics</strong>${periodMarkup}</div>${body}${rateBar}</section>`);
+    widgets.push(`<section class="dev-addon-card ${analyticsTemplate}" style="${surface}width:100%;max-width:100%;min-width:0;box-sizing:border-box;" aria-label="Profile analytics"><div class="dev-addon-head"><strong><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Profile analytics</strong>${periodMarkup}</div>${body}${rateBar}</section>`);
   }
-  const layout = Number(settings.layoutTemplate) === 2 ? 'layout-split' : 'layout-stacked';
-  if (Number(settings.widgetOrder) === 2) widgets.reverse();
-  return widgets.length ? `<div class="dev-addons-grid ${layout} ${surfaceTemplate} palette-${palette.name}">${widgets.join('')}</div>` : '';
+  const compactLayout = settings.githubEnabled && Number(settings.calendarTemplate) === 2;
+  if (!onlyWidget) {
+    const legacyAnalyticsFirst = Number(settings.widgetOrder) === 2;
+    const githubOrder = Number(settings.githubOrder) || (legacyAnalyticsFirst ? 2 : 1);
+    const analyticsOrder = Number(settings.analyticsOrder) || (legacyAnalyticsFirst ? 1 : 2);
+    if (analyticsOrder < githubOrder) widgets.reverse();
+  }
+  return widgets.length ? `<div class="dev-addons-grid layout-stacked ${compactLayout ? 'calendar-compact' : 'calendar-full'} ${surfaceTemplate} palette-${palette.name}" style="display:grid;width:100%;max-width:100%;min-width:0;grid-template-columns:minmax(0,1fr);box-sizing:border-box;">${widgets.join('')}</div>` : '';
 }
 
 /* ── Internal helpers ─────────────────────────────────────── */
@@ -426,7 +481,7 @@ const RENDERERS = {
           ${hasContact(p) ? `<div class="w-48 h-12 rounded mb-4 flex items-center justify-center shadow-lg overflow-hidden" style="background:${theme === 'light' ? 'rgba(255,255,255,0.3)' : 'rgba(31,41,55,1)'};">${contactButton(p, theme, accent, interactive, 'h-full rounded-none')}</div>` : ''}
         </div>
         ${footer(theme)}
-      </div>`;
+      </div><br><br>`;
   },
 
   /* Hero — blurred cover from the profile photo, avatar straddles the edge. */

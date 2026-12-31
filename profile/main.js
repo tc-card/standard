@@ -21,11 +21,12 @@ async function getGithubContributions(username) {
   const key = String(username || '').trim().replace(/^@/, '').toLowerCase();
   if (!/^[a-z0-9-]{1,39}$/.test(key)) throw new Error('Enter a valid GitHub username.');
   const cached = githubContributionCache.get(key);
-  if (cached && Date.now() - cached.savedAt < 15 * 60 * 1000) return cached.days;
+  const cacheIsFresh = item => item?.savedAt && Date.now() - item.savedAt < 24 * 60 * 60 * 1000 && Array.isArray(item.days) && item.days.length > 0;
+  if (cacheIsFresh(cached)) return cached.days;
   const storageKey = `tcGithubContributions:${key}`;
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey) || 'null');
-    if (stored?.savedAt && Date.now() - stored.savedAt < 15 * 60 * 1000 && Array.isArray(stored.days)) {
+    if (cacheIsFresh(stored)) {
       githubContributionCache.set(key, stored);
       return stored.days;
     }
@@ -35,9 +36,11 @@ async function getGithubContributions(username) {
   const result = await response.json();
   if (result.error) throw new Error('GitHub contributions are temporarily unavailable.');
   const years = result.contributions || {};
-  const days = Object.values(years).flatMap(months =>
-    Object.values(months || {}).flatMap(month => Object.values(month || {}))
-  );
+  const source = Array.isArray(years)
+    ? years
+    : Object.values(years).flatMap(months => Object.values(months || {}).flatMap(month => Object.values(month || {})));
+  const days = source.filter(day => day && typeof day.date === 'string');
+  if (!days.length) throw new Error('GitHub contribution data is empty or unavailable.');
   const resultCache = { savedAt: Date.now(), days };
   githubContributionCache.set(key, resultCache);
   try { localStorage.setItem(storageKey, JSON.stringify(resultCache)); } catch (_) {}
@@ -355,10 +358,7 @@ function handleProfileData(data, isIdView = false) {
 
     activeAnalyticsId = profileData.analyticsId;
     const refreshDeveloperWidgets = () => {
-      const wrapper = document.createElement('div');
-      wrapper.innerHTML = developerWidgetsHtml(profileData, theme, true, accentResolved);
-      const currentWidgets = container.querySelector('.dev-addons-grid');
-      if (currentWidgets && wrapper.firstElementChild) currentWidgets.replaceWith(wrapper.firstElementChild);
+      container.innerHTML = renderCardHtml(profileData, { theme, template, accent, cardBlur, cardOpacity, interactive: true });
     };
     let devSettings = {};
     try { devSettings = typeof profileData.devMode === 'string' ? JSON.parse(profileData.devMode || '{}') : profileData.devMode || {}; } catch {}
