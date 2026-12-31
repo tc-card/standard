@@ -1,43 +1,54 @@
-# standard — Public Digital Business Cards
+# TC Standard — Public Profile Cards
 
-This repository serves the public profile cards at `my.tccards.tn`. The card page is static HTML, CSS, and JavaScript; it retrieves profile records from Google Apps Script and renders each card in the browser.
+This project serves public Total Connect profiles on `my.tccards.tn`. It is a static HTML, CSS, and JavaScript site. Profile data is loaded from the configured Google Apps Script endpoint and rendered in the visitor’s browser.
 
-## How the pieces work together
+## Request and render flow
 
-1. The root `index.html` sends visitors to the profile page using the requested profile link.
-2. `profile/main.js` reads the requested link and fetches that profile from the Apps Script endpoint.
-3. `profile/profile.gs` looks up the matching row in the `Form` sheet and returns its profile fields.
-4. `profile/renderer.js` builds the profile-card markup and visual variants from the returned data.
-5. The Cloudflare Worker in `profile/worker.js` handles profile URLs for people and social crawlers. For crawlers, it returns HTML with profile-specific title, description, and image metadata to improve link previews and search presence; for visitors, it routes to the card page.
+1. The root `index.html` routes profile URLs to `profile/`.
+2. `profile/main.js` resolves the profile link or ID and requests its record from Apps Script.
+3. `profile/profile.gs` reads the matching row from the configured sheet and returns public profile fields.
+4. `profile/renderer.js` builds the card template and optional developer widgets. Widget order and placement use the saved `DevMode` settings.
+5. `profile/worker.js` handles profile routes and crawler-facing metadata. The static site is published through GitHub Actions; the Worker is deployed separately.
 
-New profile submissions enter through the separate **Total Connect** project at `Total Connect/plans/standard/code.gs`. That script writes new records to the `Form` sheet; the public card backend reads the records from there. The submission script is not part of this repository.
+The separate Total Connect application creates and edits records. Its form submission code is not included here.
 
-## Structure
+## Public features
+
+- Profile templates, contact links, vCard saving, and contact-detail popups.
+- Share panel with link sharing/copying and a locally composed PNG preview based on the profile image, name, and link count. The browser can share the PNG and URL together when file sharing is supported; otherwise the PNG can be downloaded and the URL shared separately.
+- Optional developer widgets: a GitHub contribution calendar fetched from the public contributions API and profile analytics fetched from the configured Apps Script endpoint. These widgets render only when enabled in the profile’s `DevMode` data.
+- Profile-specific page and social-preview metadata supplied by the Worker.
+
+The share image is generated in the browser. Cross-origin photos or backgrounds that do not allow canvas access may be omitted from that image; the profile link remains shareable.
+
+## Project structure
 
 ```text
 standard/
-├── .github/workflows/static.yml   # Deploys the static site to GitHub Pages
+├── .github/workflows/static.yml   # Static site deployment workflow
 ├── profile/
-│   ├── index.html                 # Public card page
-│   ├── main.js                    # Profile lookup and page behavior
-│   ├── renderer.js                # Card markup and visual templates
-│   ├── style.css                  # Card page styles
-│   ├── profile.gs                 # Apps Script profile lookup API
-│   └── worker.js                  # Cloudflare Worker for profile routing and crawler metadata
-├── index.html                     # Root route into the profile page
+│   ├── index.html                 # Public profile page shell
+│   ├── main.js                    # Profile loading, widgets, sharing, and interactions
+│   ├── renderer.js                # Profile templates and developer widget markup
+│   ├── style.css                  # Profile and widget styles
+│   ├── popup.js                   # Contact, alert, and share popup behavior
+│   ├── profile.gs                 # Apps Script profile read endpoint
+│   └── worker.js                  # Profile routing and crawler metadata
+├── index.html                     # Root profile route
 ├── 404.html
 ├── 504.html
 └── _redirects
 ```
 
-GitHub Actions publishes the static files. The Cloudflare Worker is a separate runtime and must be deployed/configured with the profile domain routes for crawler-aware responses.
+## Deployment and configuration
+
+GitHub Actions publishes the static files. The Cloudflare Worker runs separately and needs the intended profile-domain routes. The Apps Script endpoint and sheet configuration live in the Standard profile backend; deployment credentials and production secrets should stay outside committed public files.
 
 ## License
 
-This project is licensed under the Proprietary Source Code License. See [LICENSE](LICENSE).
+See [LICENSE](LICENSE).
 
 ## Contact
 
-- Company: TC Cards
 - Website: [tccards.tn](https://www.tccards.tn)
 - Live demo: [my.tccards.tn/@random](https://my.tccards.tn/@random)

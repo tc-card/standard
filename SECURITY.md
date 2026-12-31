@@ -1,29 +1,24 @@
 # Security Policy
 
-## Supported Versions
+## Supported code
 
-We actively monitor and patch our deployment workflows, Cloudflare Worker routes, and public assets. Only the latest live deployment environment and the current primary version of this public repository receive security updates.
+Security fixes are intended for the current Standard profile implementation and its live deployment. Older copies and experimental deployments may not receive fixes.
 
-| Version | Supported          | Environment / Scope |
-| ------- | ------------------ | ------------------- |
-| Live (v2.x) | :white_check_mark: | `my.tccards.tn` Live Infrastructure |
-| Main Branch | :white_check_mark: | GitHub Pages & Active Actions Workflows |
-| Beta / Dev  | :x:                | Experimental Testing Workflows |
-| Legacy (v1.x)| :x:               | Obsolete Proof-of-Concept Repositories |
+## Reporting a vulnerability
 
----
+Please do not publish exploitable details in a public issue. Send a private report to **security@tccards.tn** with:
 
-## Reporting a Vulnerability
+- The affected component (profile page, renderer, popup, Apps Script endpoint, or Cloudflare Worker).
+- Steps to reproduce and the impact you observed.
+- A proof of concept or relevant request/response details, if available.
 
-We take the security of our user metadata, vCard downloads, and dynamic URL routing very seriously. If you discover a security vulnerability, please do not open a public GitHub issue. Instead, report it privately to ensure our infrastructure remains safe.
+Do not include real users’ private profile data, credentials, API keys, or spreadsheet contents in a report.
 
-### How to Report
-1. **Email Us:** Send a detailed security report directly to **security@tccards.tn**.
-2. **Include Details:** Provide a clear description of the vulnerability, the component affected (e.g., Cloudflare Worker, Google Apps Script backend, or Frontend script), and actionable steps or a Proof of Concept (PoC) to reproduce the issue.
+## Security notes for this project
 
-### What to Expect
-- **Acknowledgment:** We will acknowledge receipt of your report within **48 hours**.
-- **Status Updates:** Our core engineering team will provide status updates at least once every **3 business days** while analyzing and resolving the issue.
-- **Resolution:** If the vulnerability is accepted, we will deploy a fix directly to our live production pipeline. We will coordinate a public disclosure timeframe with you if appropriate.
+- Profile content is public by design. Treat fields returned to the public page as public data.
+- The browser calls configured Apps Script and GitHub contribution endpoints. Do not add secrets or privileged credentials to client-side JavaScript.
+- Share images are composed in the browser. Cross-origin images may be omitted when their host does not permit canvas access; the page should keep the profile-link sharing option available.
+- Keep deployment credentials and private configuration out of tracked files. Review changes to URL routing, HTML escaping, Apps Script access, and Worker crawler responses carefully.
 
-Thank you for helping keep TC Cards secure for all users!
+We will review reports and respond through the reporting channel. Please allow time for investigation before disclosing an unresolved issue publicly.
