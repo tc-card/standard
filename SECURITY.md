@@ -1,24 +1,21 @@
 # Security Policy
 
-## Supported code
+## Scope
 
-Security fixes are intended for the current Standard profile implementation and its live deployment. Older copies and experimental deployments may not receive fixes.
+Standard includes a public profile viewer, an Apps Script endpoint with lookup, signup, and analytics operations, and Worker code for crawler responses. Public profile data and enabled aggregate analytics are intentionally exposed. The authenticated profile editor is a separate project.
 
 ## Reporting a vulnerability
 
-Please do not publish exploitable details in a public issue. Send a private report to **security@tccards.tn** with:
+Send vulnerability reports privately to **security@tccards.tn**. Describe the component, reproduction steps, observed impact, and any relevant sanitized request/response. Do not attach real profile records, spreadsheet exports, credentials, session tokens, or private user data. Avoid public disclosure while an issue is unresolved.
 
-- The affected component (profile page, renderer, popup, Apps Script endpoint, or Cloudflare Worker).
-- Steps to reproduce and the impact you observed.
-- A proof of concept or relevant request/response details, if available.
+## Security boundaries
 
-Do not include real users’ private profile data, credentials, API keys, or spreadsheet contents in a report.
+- Treat all returned `Form` fields as public. Do not place confidential values in a field returned by profile lookup.
+- The browser contains public deployment URLs and identifiers. Never put privileged credentials or secrets in these files.
+- Profile lookup and Worker HTML use escaping for returned content. Preserve context-appropriate output encoding in card templates, popup markup, and crawler responses.
+- Analytics events and summaries are handled by Apps Script. Preserve event allowlists and the backend's `DevMode`/analytics-enabled checks; do not rely on UI visibility as access control.
+- The Apps Script GET router also exposes signup, statistics, links, duplicate checks, and other branches. Review the endpoint's entire router and deployment access whenever changing it.
+- The static site, Apps Script, Worker, spreadsheet, and Editor are independently deployed. Review access and configuration at each boundary.
+- Standard sends browser analytics events and uses a third-party public GitHub contributions API when the corresponding widget is enabled. Keep transmitted data limited to what those features require.
 
-## Security notes for this project
-
-- Profile content is public by design. Treat fields returned to the public page as public data.
-- The browser calls configured Apps Script and GitHub contribution endpoints. Do not add secrets or privileged credentials to client-side JavaScript.
-- Share images are composed in the browser. Cross-origin images may be omitted when their host does not permit canvas access; the page should keep the profile-link sharing option available.
-- Keep deployment credentials and private configuration out of tracked files. Review changes to URL routing, HTML escaping, Apps Script access, and Worker crawler responses carefully.
-
-We will review reports and respond through the reporting channel. Please allow time for investigation before disclosing an unresolved issue publicly.
+Current main-branch code and active deployments are the intended maintenance scope. Reports are reviewed by maintainers; this policy does not promise a response deadline.

@@ -1,54 +1,43 @@
-# TC Standard — Public Profile Cards
+# TC Cards Standard
 
-This project serves public Total Connect profiles on `my.tccards.tn`. It is a static HTML, CSS, and JavaScript site. Profile data is loaded from the configured Google Apps Script endpoint and rendered in the visitor’s browser.
+Standard is the public profile-card site for `my.tccards.tn`. It uses static HTML, CSS, and JavaScript with a Google Apps Script backend and Google Sheets data. `profile/code.gs` includes public profile lookup and Standard signup/analytics handlers; account editing is handled by the separate Editor project.
 
-## Request and render flow
+## Request and data flow
 
-1. The root `index.html` routes profile URLs to `profile/`.
-2. `profile/main.js` resolves the profile link or ID and requests its record from Apps Script.
-3. `profile/profile.gs` reads the matching row from the configured sheet and returns public profile fields.
-4. `profile/renderer.js` builds the card template and optional developer widgets. Widget order and placement use the saved `DevMode` settings.
-5. `profile/worker.js` handles profile routes and crawler-facing metadata. The static site is published through GitHub Actions; the Worker is deployed separately.
+1. `index.html` and the deployed host routes deliver a profile request to `profile/index.html`.
+2. `profile/main.js` reads the profile link or ID and requests it from the Apps Script deployment configured in the file. The `profile/worker.js` Worker separately handles crawler requests and profile metadata.
+3. `profile/code.gs` reads the configured spreadsheet's `Form` sheet. It finds rows by exact `Link` or `ID` match and returns public row data as JSON. Standard profile lookups are cached for 60 seconds.
+4. `main.js` maps profile fields and calls `renderer.js`; `style.css` renders the card. `popup.js` supports popup interactions. Browser features include contact/vCard actions, sharing, and optional developer widgets.
+5. When enabled in `DevMode`, the page may request GitHub contribution data from the public contributions API and analytics summaries from the Standard Apps Script endpoint. Browser analytics events are sent to the backend, which stores rows in the `Analytics` sheet.
 
-The separate Total Connect application creates and edits records. Its form submission code is not included here.
-
-## Public features
-
-- Profile templates, contact links, vCard saving, and contact-detail popups.
-- Share panel with link sharing/copying and a locally composed PNG preview based on the profile image, name, and link count. The browser can share the PNG and URL together when file sharing is supported; otherwise the PNG can be downloaded and the URL shared separately.
-- Optional developer widgets: a GitHub contribution calendar fetched from the public contributions API and profile analytics fetched from the configured Apps Script endpoint. These widgets render only when enabled in the profile’s `DevMode` data.
-- Profile-specific page and social-preview metadata supplied by the Worker.
-
-The share image is generated in the browser. Cross-origin photos or backgrounds that do not allow canvas access may be omitted from that image; the profile link remains shareable.
+The root `profile/code.gs` supports more than public lookup: its GET router also has signup and utility branches, and POST handles signup and analytics events. Protect deployment configuration and avoid describing the entire endpoint as read-only.
 
 ## Project structure
 
-```text
-standard/
-├── .github/workflows/static.yml   # Static site deployment workflow
-├── profile/
-│   ├── index.html                 # Public profile page shell
-│   ├── main.js                    # Profile loading, widgets, sharing, and interactions
-│   ├── renderer.js                # Profile templates and developer widget markup
-│   ├── style.css                  # Profile and widget styles
-│   ├── popup.js                   # Contact, alert, and share popup behavior
-│   ├── profile.gs                 # Apps Script profile read endpoint
-│   └── worker.js                  # Profile routing and crawler metadata
-├── index.html                     # Root profile route
-├── 404.html
-├── 504.html
-└── _redirects
-```
+| Path | Responsibility |
+| --- | --- |
+| `index.html` | Root profile route |
+| `profile/index.html` | Public page shell |
+| `profile/main.js` | Profile loading, widgets, analytics, sharing |
+| `profile/renderer.js` | Profile templates and widget markup |
+| `profile/popup.js` | Contact, alert, and share popup behavior |
+| `profile/style.css` | Card and widget styling |
+| `profile/code.gs` | Apps Script profile, signup, and analytics endpoints |
+| `profile/worker.js` | Cloudflare profile routing and crawler metadata |
+| `.github/workflows/static.yml` | Static-site publishing workflow |
 
-## Deployment and configuration
+## Data contract and connected projects
 
-GitHub Actions publishes the static files. The Cloudflare Worker runs separately and needs the intended profile-domain routes. The Apps Script endpoint and sheet configuration live in the Standard profile backend; deployment credentials and production secrets should stay outside committed public files.
+Standard has its own spreadsheet, selected by the ID in `profile/code.gs`. The checked-in backend creates or verifies two tabs: `Form` stores profile/signup rows and public card fields; `Analytics` stores timestamped visitor and interaction events with analytics ID, event type, and details. Profile lookup reads `Form` by exact `Link` or `ID`. The Editor's Standard analytics reader also checks an optional `Analytics Summary` tab for weekly rollups, but the Standard code in this folder does not create or populate that tab. `DevMode` controls widget options; analytics summaries are returned only when analytics is enabled for the profile.
+
+The separate Editor authenticates by email and routes a session to a plan spreadsheet. Its Standard spreadsheet ID matches the one configured in `code.gs`. After the Editor writes supported profile fields to `Form`, Standard's public viewer can read them. The signup and editor front ends do not call this viewer; the spreadsheet and its columns are their integration contract. Basic uses separate public and editor deployments.
+
+## Deployment
+
+The static site is published by GitHub Actions. The Apps Script and Cloudflare Worker are deployed separately. `profile/main.js` and `profile/worker.js` each contain profile-backend deployment references; keep them aligned with the intended Apps Script deployment. The script's configured spreadsheet ID, sheet names, headers, and the Editor's Standard spreadsheet target must also agree.
+
+This is a static project with no local build step. Preview over HTTP because the frontend uses modules. Before release, verify link and ID lookup, one enabled and one disabled `DevMode` profile, analytics event/summary behavior, and Worker metadata through the deployed domain.
 
 ## License
 
 See [LICENSE](LICENSE).
-
-## Contact
-
-- Website: [tccards.tn](https://www.tccards.tn)
-- Live demo: [my.tccards.tn/@random](https://my.tccards.tn/@random)
