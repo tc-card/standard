@@ -1310,6 +1310,13 @@ body[data-theme='light'] .palette-profile .dev-addon-cell.level-3 {
 }
 .dev-addon-calendar { --dev-cell-size: 8px; --dev-cell-gap: 3px; }
 .dev-addon-calendar.compact { --dev-cell-size: 7px; --dev-cell-gap: 3px; }
+.dev-addon-calendar {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 23px minmax(0, 1fr);
+  gap: 7px;
+  overflow: visible;
+}
 .dev-addon-calendar.no-weekdays .dev-addon-calendar-scroll { grid-column: 1 / -1; }
 .dev-addon-calendar:not(.no-months) .dev-addon-weekdays { padding-top: 22px; }
 .dev-addon-calendar.no-months .dev-addon-weekdays { padding-top: 2px; }
